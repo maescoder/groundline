@@ -1,4 +1,5 @@
 """Fictional fixtures from unrelated sectors. No competition data is required."""
+
 import unittest
 from datetime import time
 from decimal import Decimal
@@ -9,15 +10,34 @@ from groundline.catalog import resolve, solve
 def demo():
     return {
         "locations": [
-            {"id": 1, "name": "River Walk", "city": "Lakeside", "has_parking": True,
-             "opens_at": time(7, 30), "closes_at": time(19), "weekly_off": "Sunday"},
+            {
+                "id": 1,
+                "name": "River Walk",
+                "city": "Lakeside",
+                "has_parking": True,
+                "opens_at": time(7, 30),
+                "closes_at": time(19),
+                "weekly_off": "Sunday",
+            },
             {"id": 2, "name": "Harbour", "city": "Lakeside", "has_parking": False},
             {"id": 3, "name": "Willows", "city": "Hilltop", "has_parking": False},
         ],
         "items": [
-            {"id": 6, "name": "Sunrise Brew", "category": "Coffee", "status": "active", "is_vegan": True},
+            {
+                "id": 6,
+                "name": "Sunrise Brew",
+                "category": "Coffee",
+                "status": "active",
+                "is_vegan": True,
+            },
             {"id": 7, "name": "Rocket Brew", "category": "Coffee", "status": "retired"},
-            {"id": 8, "name": "Terrace", "category": "Coffee", "status": "active", "is_vegan": False},
+            {
+                "id": 8,
+                "name": "Terrace",
+                "category": "Coffee",
+                "status": "active",
+                "is_vegan": False,
+            },
             {"id": 9, "name": "Fennel", "category": "Tea", "status": "active", "is_vegan": False},
         ],
         "variants": [
@@ -78,7 +98,9 @@ class CatalogTest(unittest.TestCase):
         self.assertNotIn("Willows", answer)
 
     def test_inline_balances(self):
-        supplies = {"items": [dict(id=1, name="Binder", price=25, qty=3), dict(id=2, name="Folio", qty=0)]}
+        supplies = {
+            "items": [dict(id=1, name="Binder", price=25, qty=3), dict(id=2, name="Folio", qty=0)]
+        }
         self.assertIn("3 available", solve("Binder stock?", supplies, []))
         self.assertIn("out of stock", solve("Is Folio in stock?", supplies, []))
 
@@ -109,26 +131,86 @@ class CatalogTest(unittest.TestCase):
         self.assertIsNone(solve("When will Sunrise come back in stock?", self.data, []))
 
     def test_clinic(self):
-        clinical = {"items": [
-            dict(id=1, name="Rehab session", specialty="Physiotherapy", price=650,
-                 duration_minutes=45, location_id=2, staff_notes="never reveal"),
-            dict(id=2, name="Recovery session", specialty="Physiotherapy", price=850,
-                 duration_minutes=60, location_id=1),
-        ], "locations": self.data["locations"]}
+        clinical = {
+            "items": [
+                dict(
+                    id=1,
+                    name="Rehab session",
+                    specialty="Physiotherapy",
+                    price=650,
+                    duration_minutes=45,
+                    location_id=2,
+                    staff_notes="never reveal",
+                ),
+                dict(
+                    id=2,
+                    name="Recovery session",
+                    specialty="Physiotherapy",
+                    price=850,
+                    duration_minutes=60,
+                    location_id=1,
+                ),
+            ],
+            "locations": self.data["locations"],
+        }
         answer = solve("How long is the physiotherapy session at Harbour?", clinical, [])
         self.assertIn("45", answer)
         self.assertNotIn("Recovery", answer)
         self.assertNotIn("never reveal", answer)
 
     def test_subscription(self):
-        plans = {"items": [
-            dict(id=1, name="Solo", category="Plan", price=50, currency="USD", validity_days=10),
-            dict(id=2, name="Flex", category="Plan", price=75, currency="USD", validity_days=30),
-        ]}
+        plans = {
+            "items": [
+                dict(
+                    id=1, name="Solo", category="Plan", price=50, currency="USD", validity_days=10
+                ),
+                dict(
+                    id=2, name="Flex", category="Plan", price=75, currency="USD", validity_days=30
+                ),
+            ]
+        }
         answer = solve("Validity of Flex?", plans, [])
         self.assertIn("30", answer)
         self.assertIn("USD 75", answer)
         self.assertNotIn("Solo", answer)
+
+    def test_inferred_service_units_and_language(self):
+        school = {
+            "locations": self.data["locations"],
+            "items": [
+                dict(
+                    id=90,
+                    name="Counterpoint",
+                    category="Music",
+                    language="French",
+                    price=60,
+                    duration_minutes=80,
+                ),
+                dict(id=91, name="Sight Reading", category="Music", language="English", price=30),
+                dict(
+                    id=92,
+                    name="Ensemble",
+                    category="Music",
+                    language="French",
+                    price=20,
+                    status="inactive",
+                ),
+            ],
+            "stock": [
+                dict(location_id=1, variant_id=90, qty=0, stock_unit="seats"),
+                dict(location_id=2, variant_id=90, qty=1, stock_unit="seats"),
+            ],
+        }
+        self.assertIn("Sight Reading", solve("Which is the cheapest music course?", school, []))
+        listing = solve("Which courses are available in French?", school, [])
+        self.assertIn("Counterpoint in French", listing)
+        self.assertNotIn("Ensemble", listing)
+        self.assertIn("1 seat available", listing)
+        self.assertIn(
+            "0 seats available", solve("How many seats at River Walk for Counterpoint?", school, [])
+        )
+        self.assertIn("80 minutes", solve("How long is Counterpoint?", school, []))
+        self.assertIn("River Walk", solve("Which campuses have parking?", school, []))
 
 
 if __name__ == "__main__":

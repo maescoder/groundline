@@ -3,6 +3,7 @@
 Intersect attribute postings before ranking by price. Only relax one named facet
 when offering alternatives, and label that change in the response.
 """
+
 from __future__ import annotations
 
 import re
@@ -11,33 +12,88 @@ from decimal import Decimal, InvalidOperation
 from difflib import get_close_matches
 from unicodedata import normalize
 
-_PLACE = r"\b(?:stores?|outlets?|locations?|cent(?:er|re)s?|branches|branch|shops?|showrooms?|clinics?|restaurants?|gyms?|offices?|warehouses?|hotels?|labs?)\b"
-_STOCK = r"\b(?:stocks?|inventory|qty|quantit\w*|available|availability|in hand|mil(?:ega|ta|ti)|bache|restock\w*|how many left|how many .* left)\b"
+_PLACE = r"\b(?:stores?|outlets?|locations?|cent(?:er|re)s?|branches|branch|shops?|showrooms?|clinics?|restaurants?|gyms?|offices?|warehouses?|hotels?|labs?|campus(?:es)?|studios?|venues?|theatres?|salons?|hubs?|stations?|libraries|library|pharmacies|pharmacy)\b"
+_STOCK = r"\b(?:stocks?|inventory|qty|quantit\w*|seats?|slots?|spots?|available|availability|in hand|mil(?:ega|ta|ti)|bache|restock\w*|how many left|how many .* left)\b"
 _HOURS = r"\b(?:hours?|timings?|time|open\w*|clos\w*|weekly off|khul\w*|band|baje|kab tak|working days?)\b"
 _CONTACT = r"\b(?:contact|phone|telephone|mobile|number|call|address|located|directions)\b"
-_LOW = r"\b(?:cheap\w*|least expensive|lowest|most affordable|minimum price|sast\w*|budget friendly)\b"
+_LOW = (
+    r"\b(?:cheap\w*|least expensive|lowest|most affordable|minimum price|sast\w*|budget friendly)\b"
+)
 _HIGH = r"\b(?:most expensive|costliest|highest pric\w*|maximum price|meh[ae]?ng\w*)\b"
 _COMPARISON = r"\b(?:compar\w*|versus|vs|difference|cheaper|costlier|or|and)\b"
 _DEALS = r"\b(?:biggest|largest|maximum|highest|best|most) (?:discounts?|savings?|deals?|offers?)\b|\b(?:on sale|discounted)\b"
 _WEEK = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-_SKIP = set("""the a an i you u ur your our my their do does did is are was were will would me we please
+_SKIP = set(
+    """the a an i you u ur your our my their do does did is are was were will would me we please
 show tell list in of at from and or for as than on to have has with by about it this that these those
 one any us what who how when where which many can could hai hain ka ki ko kya mein me se aur bhi ke
-wala wali mil yes no today tomorrow now""".split())
-_UNAVAILABLE = {"inactive", "retired", "discontinued", "disabled", "unavailable", "archived", "delisted",
-                "suspended", "cancelled", "canceled", "closed", "draft", "deleted", "expired", "false", "0"}
-_ATTRS = ("category", "name", "brand", "size", "color", "material", "flavor", "flavour", "type", "model",
-          "cuisine", "specialty", "speciality", "level", "mode", "duration", "format", "language", "city",
-          "style", "package", "diet", "cuisine_type", "manufacturer", "department", "class", "medium",
-          "plan_type", "variant", "subject", "room_type", "fuel_type", "transmission", "grade", "category_name")
+wala wali mil yes no today tomorrow now""".split()
+)
+_UNAVAILABLE = {
+    "inactive",
+    "retired",
+    "discontinued",
+    "disabled",
+    "unavailable",
+    "archived",
+    "delisted",
+    "suspended",
+    "cancelled",
+    "canceled",
+    "closed",
+    "draft",
+    "deleted",
+    "expired",
+    "false",
+    "0",
+}
+_ATTRS = (
+    "category",
+    "name",
+    "brand",
+    "size",
+    "color",
+    "material",
+    "flavor",
+    "flavour",
+    "type",
+    "model",
+    "cuisine",
+    "specialty",
+    "speciality",
+    "level",
+    "mode",
+    "duration",
+    "format",
+    "language",
+    "city",
+    "style",
+    "package",
+    "diet",
+    "cuisine_type",
+    "manufacturer",
+    "department",
+    "class",
+    "medium",
+    "plan_type",
+    "variant",
+    "subject",
+    "room_type",
+    "fuel_type",
+    "transmission",
+    "grade",
+    "category_name",
+)
 # Positive lists keep free-form internal columns out of the customer response.
-_FLAGS = set("""experience_zone parking free_parking wheelchair_accessible accessible pet_friendly
+_FLAGS = set(
+    """experience_zone parking free_parking wheelchair_accessible accessible pet_friendly
 wifi free_wifi home_delivery delivery pickup dine_in takeaway home_collection home_sample_collection
 open_24_hours twenty_four_hours swimming_pool pool gym locker lockers shower sauna trial_available
 free_trial air_conditioned ac elevator lift breakfast_included refundable reschedulable cashless
 online walk_in walk_ins walk_in_allowed walk_ins_allowed emergency_available emergency vegetarian veg
 vegan eggless gluten_free dairy_free nut_free non_veg halal organic spicy sugar_free jain available
-fasting_required fasting prescription_required certified certificate_included free_cancellation""".split())
+fasting_required fasting prescription_required certified certificate_included free_cancellation""".split()
+)
 _PROPERTIES = {
     r"duration|how long|time taken|minutes?|mins|length|hours?|lasts": "duration duration_min duration_mins duration_minutes duration_hours duration_days duration_weeks duration_months length_minutes",
     r"validity|valid|expires?|how long|days?|months?|years?": "validity validity_days validity_months valid_until valid_till expiry_date expires_on term_months",
@@ -56,7 +112,8 @@ _PROPERTIES = {
     r"age|ages|minimum age|maximum age": "age_group min_age max_age minimum_age maximum_age",
     r"fees?|deposit|charges?|rates?|rent": "deposit security_deposit rental_rate fee registration_fee joining_fee monthly_fee",
 }
-_REQUEST = set("""hi hello hey good morning evening ok okay only need looking want buy sell find get give show suggest
+_REQUEST = set(
+    """hi hello hey good morning evening ok okay only need looking want buy sell find get give show suggest
 options option details detail types type all every anywhere other else nearby close nearest check best top
 come comes available availability much range cheap cheaper cheapest expensive most highest lowest least
 more less affordable budget max minimum maximum first price prices cost costs costing discount discounted discounts
@@ -70,11 +127,16 @@ also plz pls ready right costlier bit kind kinds like describe description assem
 material materials card paying payment plans plan consultation fee fees charges charge service services tests test
 thousand lakh lac stockist altogether combined together include includes included menu selections choice choices got
 priced biggest largest discounted saving savings deal deals purchases purchase purchasing second kahaan milega bata sakte
-available current currently normally storewise india nearest tell""".split())
-_BRANCH_TERMS = set("""open opening opened opens close closed closing closes timings timing hours hour time day days weekly
+available current currently normally storewise india nearest tell courses course class classes program programs
+programme programmes workshop workshops session sessions lessons lesson seats slots seats spots taught offered
+conducted run held running classes schedule intake batches options subjects subject medium languages language""".split()
+)
+_BRANCH_TERMS = set(
+    """open opening opened opens close closed closing closes timings timing hours hour time day days weekly
 off khulte khulta khulti khulega kab baje band hota hoti till until walk visit reach there public working holiday off
 contact telephone phone call mobile number address located directions nearest find provide share give location timings
-details landmark exact area operate operational operating""".split())
+details landmark exact area operate operational operating""".split()
+)
 _INF = Decimal("Infinity")
 
 
@@ -101,15 +163,20 @@ def _normalize(text):
     text = re.sub(r"\b(rs|inr)\.?\s*(?=\d)", r"\1 ", text)
     text = re.sub(r"(?<=\d)\s*(?:x|by)\s*(?=\d)", "x", text)
     text = re.sub(r"(?<=\d)(?=seater|door|cm|ml|gb|kg|inch|ft|tier)", " ", text)
-    text = re.sub(r"\b(two|three|four|five|six|seven|eight|nine|ten)\b",
-                  lambda m: str("zero one two three four five six seven eight nine ten".split().index(m[0])), text)
+    text = re.sub(
+        r"\b(two|three|four|five|six|seven|eight|nine|ten)\b",
+        lambda m: str("zero one two three four five six seven eight nine ten".split().index(m[0])),
+        text,
+    )
     return " ".join(re.findall(r"[^\W_]+(?:[.]\d+)?", text.replace("gray", "grey")))
 
 
 def _active(row):
-    return (str(row.get("status", "")).strip().casefold() not in _UNAVAILABLE
-            and str(row.get("sellable", True)).lower() not in {"false", "0", "f", "no", "n"}
-            and row.get("active") is not False)
+    return (
+        str(row.get("status", "")).strip().casefold() not in _UNAVAILABLE
+        and str(row.get("sellable", True)).lower() not in {"false", "0", "f", "no", "n"}
+        and row.get("active") is not False
+    )
 
 
 def _flatten(data):
@@ -132,15 +199,15 @@ def _lookup(word, terms):
     if word in terms:
         return word
     for tail, repl in (("ies", "y"), ("ves", "f"), ("es", ""), ("s", "")):
-        if word.endswith(tail) and word[:-len(tail)] + repl in terms:
-            return word[:-len(tail)] + repl
+        if word.endswith(tail) and word[: -len(tail)] + repl in terms:
+            return word[: -len(tail)] + repl
     if word + "s" in terms:
         return word + "s"
     if not 5 <= len(word) <= 48 or not word.isalpha():
         return None
     # Ambiguous misspellings should not accidentally choose a different product.
     candidates = (s for s in terms if s[0] == word[0] and abs(len(s) - len(word)) <= 2)
-    near = get_close_matches(word, candidates, n=2, cutoff=.84 if len(word) >= 6 else .875)
+    near = get_close_matches(word, candidates, n=2, cutoff=0.84 if len(word) >= 6 else 0.875)
     return near[0] if len(near) == 1 else None
 
 
@@ -149,13 +216,19 @@ def _bounded(q):
     value = r"(?:rs |inr )?(\d+(?:\.\d+)?)\s*(lakh|lac|thousand|k)?\b"
 
     def read(number, unit):
-        return Decimal(number) * {None: 1, "k": 1000, "thousand": 1000, "lac": 100000, "lakh": 100000}[unit]
+        return (
+            Decimal(number)
+            * {None: 1, "k": 1000, "thousand": 1000, "lac": 100000, "lakh": 100000}[unit]
+        )
 
     if m := re.search(r"\b(?:between|from) " + value + r" (?:to|and) " + value, q):
         low, high = read(m[1], m[2] or m[4]), read(m[3], m[4])
         return lambda p: low <= p <= high
-    if m := re.search(r"\b(under|below|less than|cheaper than|within|up to|upto|max|budget(?: of)?|"
-                      r"above|over|at least|more than) " + value, q):
+    if m := re.search(
+        r"\b(under|below|less than|cheaper than|within|up to|upto|max|budget(?: of)?|"
+        r"above|over|at least|more than) " + value,
+        q,
+    ):
         n = read(m[2], m[3])
         if m[1] in ("above", "over", "more than"):
             return lambda p: p > n
@@ -178,7 +251,12 @@ def _flags(rows, q):
         if short not in _FLAGS or short == "available":
             continue
         label = short.replace("_", " ")
-        terms = {label, label.removesuffix(" required"), label.removesuffix(" included"), label.removesuffix(" available")}
+        terms = {
+            label,
+            label.removesuffix(" required"),
+            label.removesuffix(" included"),
+            label.removesuffix(" available"),
+        }
         if short in ("veg", "vegetarian"):
             terms.update(("veg", "vegetarian"))
         if short == "wheelchair_accessible":
@@ -190,8 +268,13 @@ def _flags(rows, q):
 
 def _properties(rows, q):
     columns = {k for r in rows[:20] for k, v in r.items() if v is not None}
-    return [key for pattern, keys in _PROPERTIES.items() if re.search(r"\b(?:" + pattern + r")\b", q)
-            for key in keys.split() if key in columns]
+    return [
+        key
+        for pattern, keys in _PROPERTIES.items()
+        if re.search(r"\b(?:" + pattern + r")\b", q)
+        for key in keys.split()
+        if key in columns
+    ]
 
 
 class _Query:
@@ -240,9 +323,9 @@ class _Query:
         words = text.split()
         # Match a brand written as two words when the source spells it as one.
         for i in range(len(words) - 1, 0, -1):
-            merged = words[i-1] + words[i]
+            merged = words[i - 1] + words[i]
             if len(merged) >= 5 and (merged in self.terms or merged in self.geography):
-                words[i-1:i+1] = [merged]
+                words[i - 1 : i + 1] = [merged]
         slots = defaultdict(set)
         self.unknown = set()
         self.unmatched_size = False
@@ -256,22 +339,36 @@ class _Query:
             nxt = words[i + 1] if i + 1 < len(words) else ""
             if word == "off" and nxt not in self.terms:
                 continue
-            place = (word if word in self.geography else None) if word in _REQUEST else _lookup(word, self.geography)
+            place = (
+                (word if word in self.geography else None)
+                if word in _REQUEST
+                else _lookup(word, self.geography)
+            )
             if word == "new" and not self.geography[word].intersection(self.geography.get(nxt, ())):
                 place = None
-            if place and (word not in self.terms or i and words[i-1] in ("in", "at", "near", "from")):
+            if place and (
+                word not in self.terms or i and words[i - 1] in ("in", "at", "near", "from")
+            ):
                 places.append(self.geography[place])
                 continue
             if sku and word in sku.split():
                 continue
-            term = (word if word in self.terms else None) if word in _REQUEST else _lookup(word, self.terms)
-            if word.isdecimal() and re.fullmatch(r"seaters?|doors?|cm|kg|ml|gb|inch|tiers?|ft|litres?|liters?", nxt):
-                if not self.terms.get(term, set()) & self.terms.get(_lookup(nxt, self.terms), set()):
+            term = (
+                (word if word in self.terms else None)
+                if word in _REQUEST
+                else _lookup(word, self.terms)
+            )
+            if word.isdecimal() and re.fullmatch(
+                r"seaters?|doors?|cm|kg|ml|gb|inch|tiers?|ft|litres?|liters?", nxt
+            ):
+                if not self.terms.get(term, set()) & self.terms.get(
+                    _lookup(nxt, self.terms), set()
+                ):
                     self.unmatched_size = True
             if term is None:
                 self.unknown.add(word)
                 continue
-            if word.isdecimal() and not (i and words[i-1] in ("size", "no", "number", "model")):
+            if word.isdecimal() and not (i and words[i - 1] in ("size", "no", "number", "model")):
                 # A count ("for 4 ...") and a dimension ("4 seats") are different.
                 next_term = _lookup(nxt, self.terms)
                 if not next_term or not self.terms[term] & self.terms[next_term]:
@@ -280,13 +377,25 @@ class _Query:
                     continue
             field = next(k for k in _ATTRS if k in self.facets[term])
             slots[field].add(term)
-        any_place = re.search(r"\b(?:all|other|which|what|else|every|any other)\b.*" + _PLACE + r"|\bwhere else\b", text)
-        is_follow_up = bool(re.search(r"^(?:and|also|what about|how about|aur|at |in )|\b(?:it|this|that|same|these|those|there|its|other|one)\b", text))
+        any_place = re.search(
+            r"\b(?:all|other|which|what|else|every|any other)\b.*" + _PLACE + r"|\bwhere else\b",
+            text,
+        )
+        is_follow_up = bool(
+            re.search(
+                r"^(?:and|also|what about|how about|aur|at |in )|\b(?:it|this|that|same|these|those|there|its|other|one)\b",
+                text,
+            )
+        )
         if "name" in slots or "sku" in slots or ("category" in slots and not is_follow_up):
             self.slots, self.bound, self.flags, self.multi = {}, None, {}, set()
             if not is_follow_up:
                 self.geo, self.stock = set(), False
-        if not slots and not is_follow_up and re.search(_HOURS + "|" + _CONTACT + "|" + _PLACE, text):
+        if (
+            not slots
+            and not is_follow_up
+            and re.search(_HOURS + "|" + _CONTACT + "|" + _PLACE, text)
+        ):
             self.slots, self.bound, self.stock, self.flags = {}, None, False, {}
         if places:
             self.geo = set.intersection(*places) or set.union(*places)
@@ -295,14 +404,23 @@ class _Query:
         self.multi.difference_update(slots)
         if re.search(_COMPARISON, text):
             for key, terms in slots.items():
-                if len(terms) > 1 and all(self.terms[a].isdisjoint(self.terms[b]) for a in terms for b in terms if a != b):
+                if len(terms) > 1 and all(
+                    self.terms[a].isdisjoint(self.terms[b]) for a in terms for b in terms if a != b
+                ):
                     self.multi.add(key)
         self.slots.update(slots)
         self.flags.update(_flags(self.rows, text))
         self.properties = _properties(self.rows, text)
-        if (re.search(_STOCK, text) and not (self.bound or re.search(_LOW + "|" + _HIGH, text))) or any_place or places and self.slots:
+        if (
+            (re.search(_STOCK, text) and not (self.bound or re.search(_LOW + "|" + _HIGH, text)))
+            or any_place
+            or places
+            and self.slots
+        ):
             self.stock = True
-        elif re.search(r"\b(price|cost|discount|mrp|charge|how much|rate|kitne ka)\b", text) or re.search(_LOW + "|" + _HIGH, text):
+        elif re.search(
+            r"\b(price|cost|discount|mrp|charge|how much|rate|kitne ka)\b", text
+        ) or re.search(_LOW + "|" + _HIGH, text):
             self.stock = False
         self.bound = _bounded(text) or self.bound
 
@@ -314,8 +432,15 @@ class _Query:
             if key == skip:
                 continue
             choices = [self.terms[t] if key != "sku" else {self.skus[t]} for t in terms]
-            postings.append(set.union(*choices) if key in self.multi else set.intersection(*choices))
-        if not postings and not self.bound and not self.flags and not re.search(_LOW + "|" + _HIGH + "|" + _DEALS, self.q):
+            postings.append(
+                set.union(*choices) if key in self.multi else set.intersection(*choices)
+            )
+        if (
+            not postings
+            and not self.bound
+            and not self.flags
+            and not re.search(_LOW + "|" + _HIGH + "|" + _DEALS, self.q)
+        ):
             return []
         indices = sorted(set.intersection(*postings)) if postings else range(len(self.rows))
         found = [self.rows[n] for n in indices if not active or _active(self.rows[n])]
@@ -348,9 +473,12 @@ class _Query:
                 extra = {word for word in extra if not re.fullmatch(pattern, word)}
                 if re.search(r"\bhow long\b", self.q):
                     extra.discard("long")
-        return any(len(w) >= 3 and not re.fullmatch(r"\d+(?:\.\d+)?(?:k|lakh|lac)?", w)
-                   and not re.fullmatch(_PLACE + "|" + _STOCK, w)
-                   for w in extra)
+        return any(
+            len(w) >= 3
+            and not re.fullmatch(r"\d+(?:\.\d+)?(?:k|lakh|lac)?", w)
+            and not re.fullmatch(_PLACE + "|" + _STOCK, w)
+            for w in extra
+        )
 
 
 def resolve(q: str, data: dict, history: list[str]) -> list[dict]:
@@ -387,7 +515,11 @@ def _locations(search):
     flags = _flags(rows, q)
     if search.unsupported(flags):
         return None
-    if not search.geo and not flags and not re.search(r"\b(?:all|which|list|how many|where are|show me|what are)\b", q):
+    if (
+        not search.geo
+        and not flags
+        and not re.search(r"\b(?:all|which|list|how many|where are|show me|what are)\b", q)
+    ):
         return None
     if not search.geo and re.search(r"\b(?:in|near|at|around) [a-z]+", q):
         return None
@@ -444,7 +576,30 @@ def _locations(search):
 
 
 def _label(r):
-    return " ".join(str(r[k]) for k in ("name", "size", "color") if r.get(k) and str(r[k]).casefold() != "standard")
+    return " ".join(
+        str(r[k])
+        for k in ("name", "size", "color")
+        if r.get(k) and str(r[k]).casefold() != "standard"
+    )
+
+
+def _availability(name, qty, unit):
+    """Use a source-provided counting unit. Ordinary inventory keeps stock wording."""
+    if unit in {
+        "seats",
+        "slots",
+        "rooms",
+        "spots",
+        "copies",
+        "tickets",
+        "units",
+        "beds",
+        "places",
+        "vehicles",
+    }:
+        noun = unit if qty != 1 else "copy" if unit == "copies" else unit[:-1]
+        return f"{name} has {qty} {noun} available"
+    return f"{name} has {qty} in stock" if qty else f"{name} is out of stock (0)"
 
 
 def _stock(search, rows):
@@ -452,12 +607,15 @@ def _stock(search, rows):
     focus = {search.places[n].get("id") for n in search.geo}
     offers = {r.get("id"): r for r in rows}
     groups = defaultdict(list)
+    units = set()
     for cell in search.data.get("stock", []):
         loc, variant = cell.get("location_id"), cell.get("variant_id")
         if variant not in offers or loc not in places or not places[loc].get("name"):
             continue
         if (qty := _num(cell.get("qty"))) is not None:
             groups[loc].append((offers[variant], qty, cell.get("last_restocked_on")))
+            if cell.get("stock_unit"):
+                units.add(cell["stock_unit"])
     if not groups:
         if focus and not all(r.get("location_id") in focus for r in rows):
             return None
@@ -470,36 +628,53 @@ def _stock(search, rows):
                 label += " at " + places[row["location_id"]]["name"]
             if (price := _num(row.get("price"))) is not None:
                 label += " " + _money(row, price)
-            facts.append(label + (" is out of stock (0)" if not qty else f", {qty} available"))
+            if row.get("stock_unit"):
+                facts.append(_availability(label, qty, row["stock_unit"]))
+            else:
+                facts.append(label + (" is out of stock (0)" if not qty else f", {qty} available"))
         return _list(facts)
 
     def total(loc):
         return sum(v for _, v, _ in groups[loc])
 
-    selected = sorted(focus.intersection(groups) if focus else groups, key=lambda k: (-total(k), places[k]["name"]))
+    selected = sorted(
+        focus.intersection(groups) if focus else groups,
+        key=lambda k: (-total(k), places[k]["name"]),
+    )
     if not selected:
         return None
     single = len(rows) == 1
+    unit = next(iter(units)) if len(units) == 1 else None
     info = []
     for loc in selected:
         name = places[loc]["name"]
         if "restock" in search.q:
-            info.extend(f"{name} last received {_label(r)} on {str(d)[:10]}" for r, _, d in groups[loc] if d)
-        elif total(loc) == 0:
-            info.append(f"{name} is out of stock (0)")
-        elif single:
-            info.append(f"{name} has {total(loc)} in stock")
+            info.extend(
+                f"{name} last received {_label(r)} on {str(d)[:10]}" for r, _, d in groups[loc] if d
+            )
+        elif single or total(loc) == 0:
+            info.append(_availability(name, total(loc), unit))
+        elif unit:
+            info.extend(
+                _availability(f"{_label(r)} at {name}", qty, unit)
+                for r, qty, _ in groups[loc]
+                if qty
+            )
         else:
             info.extend(f"{name} has {qty} {_label(r)}" for r, qty, _ in groups[loc] if qty)
     if not info:
         return None
     if focus and not any(total(k) for k in selected) and "restock" not in search.q:
         cities = {places[k]["city"] for k in selected if places[k].get("city")}
-        alternatives = [k for k in groups if k not in focus and total(k) and places[k].get("city") in cities]
-        info.extend(f"{places[k]['name']} has {total(k)} in stock" for k in alternatives[:3])
+        alternatives = [
+            k for k in groups if k not in focus and total(k) and places[k].get("city") in cities
+        ]
+        info.extend(_availability(places[k]["name"], total(k), unit) for k in alternatives[:3])
     heading = ""
     if single:
         heading = _label(rows[0])
+        if rows[0].get("language") and "language" in search.slots:
+            heading += f" in {rows[0]['language']}"
         if (price := _num(rows[0].get("price"))) is not None:
             heading += f" at {_money(rows[0], price)} each"
         heading += ". "
@@ -518,44 +693,70 @@ def _display(search, rows, prefix=""):
     if re.search(_DEALS, q):
         rows = [r for r in rows if _num(r.get("mrp"), 0) > _num(r.get("price"), _INF)]
         if rows and re.search(r"\b(?:biggest|largest|maximum|highest|best|most)\b", q):
+
             def saving(row):
                 amount = _num(row["mrp"]) - _num(row["price"])
                 return amount if "saving" in q else amount / _num(row["mrp"])
+
             rows = [max(rows, key=saving)]
     if re.search(r"\b(?:price range|range of prices|cost range)\b", q):
         priced = [r for r in rows if _num(r.get("price")) is not None]
         if not priced or priced[0].get("currency") != priced[-1].get("currency"):
             return None
         low, high = priced[0], priced[-1]
-        return (f"{_money(low, _num(low['price']))} ({_label(low)}) to "
-                f"{_money(high, _num(high['price']))} ({_label(high)}).")
+        return (
+            f"{_money(low, _num(low['price']))} ({_label(low)}) to "
+            f"{_money(high, _num(high['price']))} ({_label(high)})."
+        )
     if re.search(_LOW + "|" + _HIGH, q) and not search.multi:
         rows = [r for r in rows if _num(r.get("price")) is not None]
         if re.search(_HIGH, q):
             rows.reverse()
         n = re.search(r"\b(?:top |first )?(\d+) (?:cheapest|least|most|lowest|costliest|best)\b", q)
-        rows = rows[:int(n[1]) if n else 1]
+        rows = rows[: int(n[1]) if n else 1]
     if not rows:
         return None
-    if re.search(r"\b(?:colors?|colours?|shades?|sizes?|materials?)\b", q) and re.search(r"\b(?:what|which|all|available|made of|made from)\b", q):
-        key = "material" if "material" in q else "color" if re.search("colou?r|shade", q) else "size"
+    if re.search(r"\b(?:colors?|colours?|shades?|sizes?|materials?)\b", q) and re.search(
+        r"\b(?:what|which|all|available|made of|made from)\b", q
+    ):
+        key = (
+            "material" if "material" in q else "color" if re.search("colou?r|shade", q) else "size"
+        )
         if not any(r.get(key) for r in rows):
             return None
-    qty = re.search(r"\b(?:for|buy|want|need|cost of|price of|total for|how much (?:would|will|do|are)) "
-                    r"(\d{1,4})\b(?! (?:seaters?|doors?|cm|inch|kg|ml|gb|tiers?|ft|days?|months?|minutes?|"
-                    r"hours?|people|guests?|persons?|seats?|nights?)\b)", q)
+    qty = re.search(
+        r"\b(?:for|buy|want|need|cost of|price of|total for|how much (?:would|will|do|are)) "
+        r"(\d{1,4})\b(?! (?:seaters?|doors?|cm|inch|kg|ml|gb|tiers?|ft|days?|months?|minutes?|"
+        r"hours?|people|guests?|persons?|seats?|nights?)\b)",
+        q,
+    )
     if qty and len(rows) == 1 and (price := _num(rows[0].get("price"))) is not None:
         n = int(qty[1])
         return f"{_label(rows[0])}. {n} x {_money(rows[0], price)} = {_money(rows[0], n * price)}."
     parts = []
-    show_price = bool(re.search(r"\b(?:how much|prices?|costs?|mrp|discounts?|off|fees?|charges?|rates?|kitne|daam|dam|keemat|kitna)\b", q))
+    show_price = bool(
+        re.search(
+            r"\b(?:how much|prices?|costs?|mrp|discounts?|off|fees?|charges?|rates?|kitne|daam|dam|keemat|kitna)\b",
+            q,
+        )
+    )
     for row in rows:
         desc = _label(row)
+        if (
+            row.get("language")
+            and "language" in search.slots
+            and "language" not in search.properties
+        ):
+            desc += f" in {row['language']}"
         if search.geo and row.get("location_id") is not None:
-            loc = next((p.get("name") for p in search.places if p.get("id") == row["location_id"]), None)
+            loc = next(
+                (p.get("name") for p in search.places if p.get("id") == row["location_id"]), None
+            )
             if loc:
                 desc += f" at {loc}"
-        if row.get("material") and ("material" in q or "made" in q or len(rows) > 1 and not show_price):
+        if row.get("material") and (
+            "material" in q or "made" in q or len(rows) > 1 and not show_price
+        ):
             desc += f" ({row['material']})"
         price, mrp = _num(row.get("price")), _num(row.get("mrp"))
         if ("mrp" in q or "discount" in q) and mrp is None:
@@ -565,7 +766,9 @@ def _display(search, rows, prefix=""):
             if mrp and mrp > price and (show_price or len(rows) <= 2):
                 delta = mrp - price
                 percent = (delta * 100 / mrp).quantize(Decimal(".01"))
-                desc += f" ({_money(row, delta)} off MRP {_money(row, mrp)}, {percent.normalize():f}%)"
+                desc += (
+                    f" ({_money(row, delta)} off MRP {_money(row, mrp)}, {percent.normalize():f}%)"
+                )
             elif mrp == price and ("discount" in q or " off " in q):
                 desc += " (no discount)"
             elif mrp == price and "mrp" in q:
@@ -588,11 +791,35 @@ def _display(search, rows, prefix=""):
             desc += f", {label} " + ("yes" if row[key] else "no")
         for key in search.properties:
             if row.get(key) is not None:
-                desc += f", {key.replace('_', ' ')} {row[key]}"
+                prop, _, unit = key.rpartition("_")
+                if unit in {
+                    "minutes",
+                    "hours",
+                    "days",
+                    "months",
+                    "years",
+                    "weeks",
+                    "mins",
+                    "min",
+                    "kg",
+                    "km",
+                }:
+                    label = unit.removesuffix("s") if row[key] == 1 else unit
+                    desc += f", {prop.replace('_', ' ')} {row[key]} {label}"
+                else:
+                    desc += f", {key.replace('_', ' ')} {row[key]}"
         parts.append(desc)
-    if search.multi and len(parts) == len(rows) == 2 and rows[0].get("currency") == rows[1].get("currency"):
+    if (
+        search.multi
+        and len(parts) == len(rows) == 2
+        and rows[0].get("currency") == rows[1].get("currency")
+    ):
         a, b = [_num(r.get("price")) for r in rows]
-        if a is not None and b is not None and re.search(r"compare|difference|cheaper|costlier|versus|\bvs\b", q):
+        if (
+            a is not None
+            and b is not None
+            and re.search(r"compare|difference|cheaper|costlier|versus|\bvs\b", q)
+        ):
             parts.append("Price difference " + _money(rows[0], b - a))
     return _list(parts, prefix)
 
@@ -600,11 +827,24 @@ def _display(search, rows, prefix=""):
 def solve(q: str, data: dict, history: list[str]) -> str | None:
     search = _Query(q, data, history)
     text = search.q
-    if re.search(r"\b(?:custom|bespoke|launch\w*|predict|future|expected|personalise\w*|personaliz\w*|refund|charged|dispute|order|delivery|ship\w*|return\w*|cancel\w*|emi|back in stock|will .*restock)\b", text):
+    if re.search(
+        r"\b(?:custom|bespoke|launch\w*|predict|future|expected|personalise\w*|personaliz\w*|refund|charged|dispute|order|delivery|ship\w*|return\w*|cancel\w*|emi|back in stock|will .*restock)\b",
+        text,
+    ):
         return None
-    if not search.slots and not search.flags and not search.bound and not re.search(_LOW + "|" + _HIGH + "|" + _DEALS, text):
+    if (
+        not search.slots
+        and not search.flags
+        and not search.bound
+        and not re.search(_LOW + "|" + _HIGH + "|" + _DEALS, text)
+    ):
         return _locations(search)
-    if search.geo and not search.properties and re.search(_HOURS + "|" + _CONTACT, text) and not re.search(_STOCK, text):
+    if (
+        search.geo
+        and not search.properties
+        and re.search(_HOURS + "|" + _CONTACT, text)
+        and not re.search(_STOCK, text)
+    ):
         return _locations(search)
     if search.unsupported():
         return None
@@ -613,20 +853,41 @@ def solve(q: str, data: dict, history: list[str]) -> str | None:
         raw = search.candidates(active=False)
         if raw and len({row["name"] for row in raw}) == 1 and "name" in search.slots:
             item = raw[0]
-            status = item.get("status") if _normalize(item.get("status")) in _UNAVAILABLE else "unavailable in that option"
-            similar = [r["name"] for r in search.rows if _active(r) and r.get("category")
-                       and r["category"] == item.get("category") and r.get("material") == item.get("material")
-                       and r.get("name") != item["name"]]
-            suffix = " Similar options include " + ", ".join(list(dict.fromkeys(similar))[:3]) + "." if similar else ""
+            status = (
+                item.get("status")
+                if _normalize(item.get("status")) in _UNAVAILABLE
+                else "unavailable in that option"
+            )
+            similar = [
+                r["name"]
+                for r in search.rows
+                if _active(r)
+                and r.get("category")
+                and r["category"] == item.get("category")
+                and r.get("material") == item.get("material")
+                and r.get("name") != item["name"]
+            ]
+            suffix = (
+                " Similar options include " + ", ".join(list(dict.fromkeys(similar))[:3]) + "."
+                if similar
+                else ""
+            )
             return f"{item['name']} is {status}." + suffix
         for field in ("color", "size", "material"):
             if field in search.slots and (remaining := search.candidates(skip=field)):
                 value = " ".join(t for t in text.split() if t in search.slots[field]) or field
                 if field == "size" and search.unmatched_size:
                     value = "size"
-                return _display(search, remaining, f"No matching {value} option. Alternatives include ")
+                return _display(
+                    search, remaining, f"No matching {value} option. Alternatives include "
+                )
         return None
-    if search.stock and not search.flags and not search.properties and not re.search(r"\b(?:colors?|colours?|sizes|materials?)\b", text):
+    if (
+        search.stock
+        and not search.flags
+        and not search.properties
+        and not re.search(r"\b(?:colors?|colours?|sizes|materials?)\b", text)
+    ):
         if result := _stock(search, rows):
             return result
         if search.geo and not all(r.get("location_id") is not None for r in rows):

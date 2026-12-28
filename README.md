@@ -1,6 +1,6 @@
 # Groundline
 
-A PostgreSQL customer-support API for the Ekam AI Build Sprint. Try the café sandbox at the deployment root or open `/docs` for the HTTP contract.
+A PostgreSQL customer-support API for the Ekam AI Build Sprint. Try the [café sandbox](https://groundline-ekam-maescoder.vercel.app) or open the [API contract](https://groundline-ekam-maescoder.vercel.app/docs).
 
 ## Approach
 
@@ -28,3 +28,4 @@ pip install pytest httpx
 python -m pytest -q
 ```
 
+For a local replay, set `TEST_DATABASE_URL` and run `python scripts/replay.py path/to/examples.json`. Check answer content independently of the routing score.
