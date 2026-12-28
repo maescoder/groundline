@@ -1,0 +1,63 @@
+{
+  "locations": [
+    {"id": 1, "name": "Juniper Baner", "city": "Pune", "opens_at": "08:00", "closes_at": "20:00", "weekly_off": "Monday"},
+    {"id": 2, "name": "Juniper Kothrud", "city": "Pune", "opens_at": "07:30", "closes_at": "21:00", "weekly_off": "Tuesday"},
+    {"id": 3, "name": "Juniper Bandra", "city": "Mumbai", "opens_at": "07:00", "closes_at": "21:30", "weekly_off": "None"}
+  ],
+  "items": [
+    {"id": 11, "name": "Rose Latte", "category": "Coffee", "status": "active"},
+    {"id": 12, "name": "Espresso", "category": "Coffee", "status": "active"},
+    {"id": 13, "name": "Cold Brew", "category": "Coffee", "status": "active"},
+    {"id": 14, "name": "Masala Chai", "category": "Tea", "status": "active"},
+    {"id": 15, "name": "Almond Croissant", "category": "Pastry", "status": "active"},
+    {"id": 16, "name": "Lemon Tart", "category": "Pastry", "status": "active"}
+  ],
+  "variants": [
+    {"id": 21, "item_id": 11, "price": 210, "sellable": true},
+    {"id": 22, "item_id": 12, "size": "Single", "price": 95, "sellable": true},
+    {"id": 23, "item_id": 12, "size": "Double", "price": 135, "sellable": true},
+    {"id": 24, "item_id": 13, "size": "Regular", "price": 160, "sellable": true},
+    {"id": 25, "item_id": 13, "size": "Large", "price": 195, "sellable": true},
+    {"id": 26, "item_id": 14, "price": 80, "sellable": true},
+    {"id": 27, "item_id": 15, "price": 145, "sellable": true},
+    {"id": 28, "item_id": 16, "price": 175, "sellable": true}
+  ],
+  "stock": [
+    {"location_id": 1, "variant_id": 21, "qty": 0},
+    {"location_id": 2, "variant_id": 21, "qty": 8},
+    {"location_id": 3, "variant_id": 21, "qty": 11},
+    {"location_id": 1, "variant_id": 22, "qty": 32},
+    {"location_id": 2, "variant_id": 22, "qty": 24},
+    {"location_id": 3, "variant_id": 22, "qty": 25},
+    {"location_id": 1, "variant_id": 23, "qty": 16},
+    {"location_id": 2, "variant_id": 23, "qty": 12},
+    {"location_id": 3, "variant_id": 23, "qty": 9},
+    {"location_id": 1, "variant_id": 24, "qty": 9},
+    {"location_id": 2, "variant_id": 24, "qty": 15},
+    {"location_id": 3, "variant_id": 24, "qty": 8},
+    {"location_id": 1, "variant_id": 25, "qty": 5},
+    {"location_id": 2, "variant_id": 25, "qty": 0},
+    {"location_id": 3, "variant_id": 25, "qty": 7},
+    {"location_id": 1, "variant_id": 26, "qty": 20},
+    {"location_id": 2, "variant_id": 26, "qty": 29},
+    {"location_id": 3, "variant_id": 26, "qty": 33},
+    {"location_id": 1, "variant_id": 27, "qty": 7},
+    {"location_id": 2, "variant_id": 27, "qty": 8},
+    {"location_id": 3, "variant_id": 27, "qty": 0},
+    {"location_id": 1, "variant_id": 28, "qty": 4},
+    {"location_id": 2, "variant_id": 28, "qty": 5},
+    {"location_id": 3, "variant_id": 28, "qty": 13}
+  ],
+  "orders": [
+    {"id": 8046, "location_id": 2, "status": "processing", "payment_mode": "UPI", "total": 485}
+  ],
+  "lines": [
+    {"id": 1, "order_id": 8046, "variant_id": 25, "qty": 1, "unit_price": 195},
+    {"id": 2, "order_id": 8046, "variant_id": 27, "qty": 2, "unit_price": 145}
+  ],
+  "policies": [
+    {"key": "cancellations", "text": "Orders can be cancelled free of charge before shipping."},
+    {"key": "delivery_charges", "text": "Free delivery on orders of Rs 500 or more. Orders below that pay Rs 40."},
+    {"key": "pet_policy", "text": "Pets are welcome on the terrace at all cafés. Please keep them on a leash."}
+  ]
+}

@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Ask a fictional café a question or connect a read-only PostgreSQL database. Inspect Groundline's live chat responses.">
+  <title>Groundline · PostgreSQL chat</title>
+  <style>
+    :root {
+      --paper:#f7f5ec; --white:#fffef9; --ink:#143e32; --muted:#586a60;
+      --line:#d8dbcf; --accent:#c24424; --soft:#ecf1e8;
+      --serif:Georgia,'Times New Roman',serif;
+      --mono:ui-monospace,Consolas,monospace;
+    }
+    * { box-sizing:border-box }
+    [hidden] { display:none!important }
+    body {
+      color:var(--ink); background:var(--paper); margin:0;
+      font:16px/1.52 system-ui,-apple-system,'Segoe UI',sans-serif;
+      -webkit-font-smoothing:antialiased;
+    }
+    button,input { font:inherit; color:inherit }
+    button,a { -webkit-tap-highlight-color:transparent }
+    button { cursor:pointer; border:0; background:none; padding:0 }
+    button:disabled { cursor:default; opacity:.55 }
+    button:not(:disabled):hover,a:hover { color:var(--accent) }
+    :focus-visible { outline:3px solid #df8a54; outline-offset:3px }
+    svg { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+    a { color:inherit; text-decoration:none }
+    p,h1,h2 { margin:0 }
+    .frame { width:min(1120px,89vw); margin:auto }
+    nav,nav a,.logo,.title,.connection,.new,.label,.row,.prompt,.source,.type,.dialog-head { display:flex; align-items:center }
+    nav { min-height:82px; border-bottom:1px solid var(--line); gap:28px }
+    nav a { gap:5px; font-size:14px; font-weight:580 }
+    nav a svg { width:15px; height:15px }
+    .logo { font-size:23px; letter-spacing:-1px; line-height:1; gap:10px; font-weight:740; margin-right:auto }
+    .mark { width:27px; height:31px; display:inline-block; flex:none; fill:currentColor; stroke:none }
+    main {
+      display:grid; grid-template-columns:minmax(280px, .83fr) minmax(0,1.32fr);
+      grid-template-areas:'hero chat' 'examples chat'; align-items:center;
+      gap:38px clamp(45px,7vw,104px); padding:clamp(40px,7vh,90px) 0;
+    }
+    .hero { grid-area:hero; align-self:end }
+    .label { font:600 12px/1.4 var(--mono); letter-spacing:1.25px; text-transform:uppercase; gap:10px; color:var(--accent) }
+    .label::before { content:''; width:23px; height:2px; background:currentColor }
+    h1 { font:normal clamp(60px,6.5vw,86px)/.99 var(--serif); letter-spacing:-.054em; margin:20px 0 }
+    h1 em { display:block; font-weight:normal }
+    h1 span { color:var(--accent) }
+    .intro { max-width:365px; color:var(--muted); font-size:16px; line-height:1.6 }
+    .source {
+      min-height:45px; padding:10px 16px; margin-top:24px; border-radius:10px;
+      border:1px solid #789186; gap:10px; font-size:14px; font-weight:620;
+    }
+    .source:hover { border-color:currentColor }
+    .examples { grid-area:examples; align-self:start; width:100%; max-width:365px }
+    .examples h2 { font-size:13px; font-weight:600; color:var(--muted); margin:0 0 9px }
+    .prompt {
+      width:100%; border-top:1px solid var(--line); min-height:47px; text-align:left;
+      padding:10px 0; font-size:14px; gap:12px; font-weight:520;
+    }
+    .prompt svg:last-child { margin-left:auto; width:15px }
+    .prompt:hover svg:last-child { transform:translateX(2px) }
+    .chat {
+      grid-area:chat; min-width:0; overflow:hidden; border-radius:22px; background:var(--white);
+      box-shadow:0 22px 54px -24px #12322530,0 3px 10px #163b2f08;
+      border:1px solid #d6dace; display:flex; flex-direction:column;
+      height:clamp(590px,73vh,720px); align-self:stretch;
+    }
+    .title { padding:21px 26px; gap:14px; color:var(--white); background:var(--ink) }
+    .title .badge { flex:none; display:grid; place-items:center; width:45px; height:45px; color:#f6e9cd; border-radius:50%; background:#285244 }
+    .badge svg { width:24px; height:24px; stroke-width:1.55 }
+    .title h2 { letter-spacing:-.5px; font:normal 24px/1.16 var(--serif) }
+    .connection { color:#c5d6c9; gap:7px; margin-top:4px; font-size:12px }
+    .dot { height:7px; width:7px; background:#f4b46e; border-radius:50% }
+    [data-ready] .dot { background:#a9e0ae }
+    .new { margin-left:auto; gap:7px; padding:8px 11px; border:1px solid #ffffff48; border-radius:9px; font-size:13px }
+    .new:not(:disabled):hover { background:#ffffff20; color:white }
+    .log { overflow-y:auto; flex:1; padding:clamp(18px,2.4vw,34px); scrollbar-width:thin; scrollbar-color:#d3dacc transparent; overscroll-behavior-y:contain }
+    .turn { font-size:16px; line-height:1.58; overflow-wrap:anywhere; white-space:pre-wrap }
+    .question { background:var(--soft); padding:13px 18px; border-radius:17px 17px 4px 17px; width:fit-content; max-width:86%; margin-left:auto }
+    .reply { margin:25px 0 0; padding-left:34px; max-width:96% }
+    .reply+.question { margin-top:30px }
+    .reply .row { gap:9px; margin:0 0 8px -34px; font-weight:650; font-size:14px; letter-spacing:-.25px }
+    .row .mark { height:22px; width:24px }
+    .type { font:12px var(--mono); margin:14px 0; gap:12px; color:var(--muted) }
+    .type strong { border-radius:6px; padding:6px 9px; font-weight:500; background:var(--soft); color:#1a6044 }
+    .type .handoff { background:#fceedf; color:#973a20 }
+    .type button { text-decoration:underline; text-decoration-color:#8c998d; text-underline-offset:3px; margin-left:auto; padding:5px }
+    pre { margin:0; background:#eff1e9; padding:12px; border-radius:8px; white-space:pre-wrap; word-break:break-word; font:12px/1.6 var(--mono) }
+    .error { color:#a0351b; font-size:14px; margin:14px 0 }
+    .waiting { color:var(--muted); font-size:14px; margin:24px 0 0 4px }
+    .tools { padding:0 clamp(18px,2.4vw,34px) 24px }
+    .hint { font-size:13px; line-height:1.35; border:1px solid var(--line); border-radius:18px; padding:8px 12px; margin:12px 0; text-align:left }
+    .hint:hover { border-color:currentColor }
+    .hint span { margin-right:6px; color:var(--accent) }
+    .composer { border:1px solid #bec9bb; background:white; display:flex; padding:8px; border-radius:15px; align-items:center; gap:8px }
+    .composer:focus-within { border-color:var(--ink); box-shadow:0 0 0 3px #153e3214 }
+    .composer input { min-width:0; width:100%; line-height:1.4; background:transparent; border:0; outline:none; padding:8px 6px }
+    input::placeholder { color:#74827a; opacity:1 }
+    .send,.primary { background:var(--accent); color:white; border-radius:10px; font-weight:600 }
+    .send { flex:none; width:42px; height:42px; display:grid; place-items:center }
+    .send svg { width:21px; height:21px; stroke-width:2 }
+    .send:not(:disabled):hover,.primary:not(:disabled):hover { color:white; background:#a93218 }
+    .note { color:var(--muted); font-size:12px; text-align:center; margin-top:12px }
+    dialog { width:min(460px,92vw); border-radius:20px; padding:28px; border:none; color:var(--ink); background:var(--white) }
+    dialog::backdrop { background:#102b2380 }
+    .dialog-head { margin-bottom:12px; justify-content:space-between; gap:12px }
+    .dialog-head h2 { font:normal 26px/1.1 var(--serif); letter-spacing:-.6px }
+    .dialog-head button { padding:5px }
+    dialog p { font-size:14px; color:var(--muted) }
+    dialog label { display:block; margin:20px 0 6px; font-size:14px; font-weight:600 }
+    dialog input { width:100%; padding:12px; background:white; border:1px solid #a6b6a9; border-radius:10px }
+    .primary { margin-top:16px; padding:12px 18px; width:100% }
+    @media (max-width:850px) {
+      .frame { width:min(92%,680px) }
+      nav { min-height:64px; gap:16px }
+      .logo { font-size:20px; gap:7px }
+      .logo .mark { width:23px; height:27px }
+      nav a { font-size:13px; gap:2px }
+      main { grid-template-columns:100%; grid-template-areas:'hero' 'chat' 'examples'; padding:24px 0; gap:24px }
+      h1 { font-size:clamp(34px,9vw,56px); margin:0 0 12px }
+      h1 em { display:inline }
+      .intro { font-size:14px; max-width:530px; line-height:1.5 }
+      .label { display:none }
+      .source { margin-top:12px; min-height:36px; padding:8px 12px; font-size:13px }
+      .chat { height:clamp(468px,62svh,610px); border-radius:16px }
+      .title { padding:14px 16px; gap:9px }
+      .title h2 { font-size:21px }
+      .title .badge { width:37px; height:37px }
+      .new { padding:8px; font-size:12px; gap:5px }
+      .new svg { width:15px }
+      .turn { font-size:15px; line-height:1.5 }
+      .reply { max-width:100%; padding:0; margin-top:16px }
+      .reply .row { margin-left:0 }
+      .type { margin:7px 0 }
+      .tools { padding:0 14px 14px }
+      .note { margin-top:8px; font-size:11px }
+      .examples { max-width:none }
+    }
+    @media (max-width:400px) {
+      nav { gap:11px }
+      nav a svg,.new svg { display:none }
+      .title .badge { display:none }
+      .type { font-size:11px; gap:6px }
+      .hint { font-size:12px }
+    }
+  </style>
+</head>
+<body>
+  <svg hidden aria-hidden="true" style="display:none">
+    <symbol id="brand" viewBox="0 0 28 32">
+      <rect width="7" height="21" y="10" rx="2"/><rect width="7" height="24" x="10" y="4" rx="2"/>
+      <rect width="7" height="21" x="20" y="1" rx="2" fill="#da5331"/>
+    </symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+    <symbol id="db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></symbol>
+    <symbol id="coffee" viewBox="0 0 24 24"><path d="M3 9h14v4a7 7 0 0 1-14 0Zm14 1h2a3 3 0 1 1 0 6h-2M6 5V3m4 2V2m4 3V3M2 22h17"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12L3 7m9 5 9-5M7.5 4.5l9 5"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></symbol>
+  </svg>
+  <div class="frame">
+    <nav aria-label="Project">
+      <div class="logo"><svg class="mark" aria-hidden="true"><use href="#brand"/></svg>Groundline</div>
+      <a href="/docs" target="_blank" rel="noopener">API docs <svg aria-hidden="true"><use href="#external"/></svg></a>
+      <a href="https://github.com/maescoder/groundline" target="_blank" rel="noopener">GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
+    </nav>
+    <main>
+      <section class="hero">
+        <div class="label">PostgreSQL chat API</div>
+        <h1>Ask your <em>database<span>.</span></em></h1>
+        <p class="intro">Groundline checks the records behind each answer. When it can’t verify a fact, it flags the question for a person.</p>
+        <button class="source" id="switch"><svg aria-hidden="true"><use href="#db"/></svg><span id="switchText">Connect PostgreSQL</span></button>
+      </section>
+      <section class="chat" aria-labelledby="name">
+        <header class="title">
+          <div class="badge"><svg aria-hidden="true"><use id="sourceIcon" href="#coffee"/></svg></div>
+          <div>
+            <h2 id="name">Juniper Café</h2>
+            <div class="connection" id="connection"><i class="dot"></i><span id="status" role="status">Connecting…</span></div>
+          </div>
+          <button class="new" id="reset"><svg aria-hidden="true"><use href="#back"/></svg>New chat</button>
+        </header>
+        <div class="log" id="log" role="log" aria-label="Chat messages" aria-live="polite" tabindex="0"></div>
+        <div class="tools">
+          <button class="hint" id="hint" hidden><span aria-hidden="true">↳</span><bdi id="hintText"></bdi></button>
+          <form class="composer" id="chatForm" autocomplete="off">
+            <input required id="message" autocomplete="off" maxlength="500" placeholder="Ask a follow-up…" aria-label="Your question">
+            <button class="send" aria-label="Send question" id="send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+          </form>
+          <p class="note" id="note">Live API · Fictional café data</p>
+        </div>
+      </section>
+      <aside class="examples" id="examples">
+        <h2>Try a question</h2>
+        <button class="prompt"><svg aria-hidden="true"><use href="#coffee"/></svg>What’s your cheapest coffee?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        <button class="prompt"><svg aria-hidden="true"><use href="#clock"/></svg>When does Kothrud close?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        <button class="prompt"><svg aria-hidden="true"><use href="#box"/></svg>Where is my order 8046?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        <button class="prompt"><svg aria-hidden="true"><use href="#back"/></svg>Please refund my order.<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      </aside>
+    </main>
+  </div>
+  <dialog id="dialog" aria-labelledby="connectTitle">
+    <div class="dialog-head">
+      <h2 id="connectTitle">Connect PostgreSQL</h2>
+      <button id="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+    </div>
+    <p>Use a temporary read-only account on a public test database. The connection string is sent to this API over HTTPS. Keep private and production data out of this demo.</p>
+    <form id="connectForm" autocomplete="off">
+      <label for="dsn">PostgreSQL connection string</label>
+      <input autofocus required id="dsn" placeholder="postgresql://…" type="password" autocomplete="off" spellcheck="false">
+      <p class="error" id="connectError" role="alert" hidden></p>
+      <button class="primary" id="connect">Connect database</button>
+    </form>
+  </dialog>
+  <script>
+    (() => {
+      'use strict';
+      const el = id => document.getElementById(id);
+      const log = el('log'), message = el('message'), dialog = el('dialog');
+      const prompts = Array.from(document.querySelectorAll('.prompt'));
+      const starter = 'Is the Rose Latte in stock at Baner?';
+      const followups = new Map([
+        [starter, 'Which other branches have it?'],
+        ['Where is my order 8046?', 'What did I order?'],
+        ['What did I order?', 'Can I cancel it?']
+      ]);
+      let source, session, demo = true, busy = false;
+      const node = (tag, cls, text) => {
+        const element = document.createElement(tag);
+        element.className = cls;
+        if (text !== undefined) element.textContent = text;
+        return element;
+      };
+      function lock(value) {
+        busy = value;
+        [el('switch'), el('reset'), el('connect'), el('hint'), ...prompts].forEach(b => b.disabled = value);
+        message.disabled = el('send').disabled = value || !source;
+      }
+      async function post(endpoint, payload, limit) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), limit);
+        try {
+          const response = await fetch(endpoint, {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            cache:'no-store', credentials:'omit', redirect:'error',
+            signal:controller.signal, body:JSON.stringify(payload)
+          });
+          if (!response.ok) throw new Error('API unavailable');
+          return await response.json();
+        } finally { clearTimeout(timer); }
+      }
+      function newChat() {
+        session = crypto.randomUUID();
+        log.replaceChildren();
+        el('hint').hidden = true;
+        message.value = '';
+        message.placeholder = 'Ask a question…';
+      }
+      function reply(data, elapsed) {
+        const answer = node('div','turn reply');
+        const by = node('div','row','Groundline');
+        by.prepend(document.querySelector('.logo .mark').cloneNode(true));
+        const type = node('div','type');
+        const details = node('pre','',JSON.stringify({answer:data.answer, handoff:data.handoff}, null, 2));
+        details.hidden = true;
+        const inspect = node('button','','View JSON');
+        inspect.setAttribute('aria-expanded','false');
+        inspect.onclick = () => {
+          details.hidden = !details.hidden;
+          inspect.textContent = details.hidden ? 'View JSON' : 'Hide JSON';
+          inspect.setAttribute('aria-expanded',String(!details.hidden));
+          if (!details.hidden) details.scrollIntoView({block:'nearest'});
+        };
+        type.append(node('strong',data.handoff ? 'handoff' : '',data.handoff ? 'Human handoff' : 'Answered'),
+                    node('span','',elapsed + ' ms'), inspect);
+        answer.append(by, node('p','',data.answer), type, details);
+        log.append(answer);
+      }
+      async function ask(text) {
+        const q = text.trim();
+        if (busy || !source || !q) return;
+        lock(true);
+        el('hint').hidden = true;
+        message.value = '';
+        const waiting = node('div','waiting','Checking the records…');
+        log.append(node('div','turn question',q), waiting);
+        log.scrollTop = log.scrollHeight;
+        const start = performance.now();
+        try {
+          const data = await post('/chat',{source_id:source, session_id:session, message:q},31000);
+          if (typeof data.answer !== 'string' || typeof data.handoff !== 'boolean') throw new Error();
+          reply(data, Math.round(performance.now() - start));
+          message.placeholder = 'Ask a follow-up…';
+          if (demo && followups.has(q) && !data.handoff) {
+            el('hintText').textContent = followups.get(q);
+            el('hint').hidden = false;
+          }
+        } catch {
+          log.append(node('p','error','No response received. Please try again or start a new chat.'));
+          message.value = q;
+        } finally {
+          waiting.remove();
+          lock(false);
+          log.scrollTop = log.scrollHeight;
+        }
+      }
+      async function connect(useDemo) {
+        if (busy) return;
+        lock(true);
+        el('connectError').hidden = true;
+        el('connect').textContent = 'Connecting…';
+        el('status').textContent = 'Connecting…';
+        el('connection').removeAttribute('data-ready');
+        try {
+          const request = useDemo ? post('/demo',{},30000) : post('/connect',{db_url:el('dsn').value.trim()},61000);
+          el('dsn').value = '';
+          const result = await request;
+          if (!result.source_id || typeof result.source_id !== 'string') throw new Error();
+          demo = useDemo;
+          source = result.source_id;
+          newChat();
+          el('name').textContent = demo ? 'Juniper Café' : 'PostgreSQL';
+          el('sourceIcon').setAttribute('href',demo ? '#coffee' : '#db');
+          el('switchText').textContent = demo ? 'Connect PostgreSQL' : 'Return to café demo';
+          el('examples').hidden = !demo;
+          el('note').textContent = demo ? 'Live API · Fictional café data' : 'Live API · Your connected database';
+          if (dialog.open) dialog.close();
+          if (!demo) log.append(node('p','waiting','Connected. Ask about an item, location, order or policy.'));
+        } catch {
+          if (useDemo) {
+            log.append(node('p','error','Couldn’t start the sample. Select New chat to try again.'));
+          } else {
+            el('connectError').textContent = 'Connection failed. Check the URL, read permissions and network access.';
+            el('connectError').hidden = false;
+          }
+          return;
+        } finally {
+          lock(false);
+          el('connect').textContent = 'Connect database';
+          el('status').textContent = source ? (demo ? 'Sample connected' : 'Connected') : 'Disconnected';
+          if (source) el('connection').setAttribute('data-ready','');
+        }
+        if (demo) await ask(starter);
+      }
+      prompts.forEach(b => b.onclick = () => ask(b.textContent));
+      el('hint').onclick = () => ask(el('hintText').textContent);
+      el('chatForm').onsubmit = event => { event.preventDefault(); ask(message.value); };
+      el('switch').onclick = () => {
+        if (!demo) return connect(true);
+        el('connectError').hidden = true;
+        dialog.showModal();
+      };
+      el('close').onclick = () => dialog.close();
+      dialog.onclose = () => { el('dsn').value = ''; };
+      el('connectForm').onsubmit = event => { event.preventDefault(); connect(false); };
+      el('reset').onclick = () => {
+        if (!source) return connect(true);
+        newChat();
+        log.append(node('p','waiting',demo ? 'New chat. Ask about the café menu, opening hours or order 8046.' : 'New chat. Ask about your connected database.'));
+        message.focus();
+      };
+      connect(true);
+    })();
+  </script>
+</body>
+</html>
